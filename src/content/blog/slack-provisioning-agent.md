@@ -1,5 +1,5 @@
 ---
-title: "One Tool, Zero Keys"
+title: "Automating DevOps Requests in Slack with AI"
 description: "Building a Slack agent that lets developers self-serve repository setup, where the language model holds no credentials, has exactly one tool, and creates nothing until a human clicks Approve."
 pubDate: 2026-12-04
 tags: ["ai", "llm", "agents", "devops", "slack", "observability", "evals"]

@@ -1,0 +1,152 @@
+---
+import { getCollection } from "astro:content";
+import { siteConfig } from "../site.config";
+
+const posts = (await getCollection("blog", ({ data }) => !data.draft))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
+  .map((p) => ({
+    title: p.data.title,
+    href: `/blog/${p.slug}/`,
+    keywords: p.data.tags.join(" "),
+  }));
+
+type Item = { group: string; label: string; icon: string; hint?: string; href?: string; action?: string; keywords?: string; external?: boolean };
+
+const items: Item[] = [
+  { group: "navigate", label: "Home", icon: "~", hint: "g h", href: "/" },
+  { group: "navigate", label: "Writing", icon: "✎", hint: "g w", href: "/blog/" },
+  { group: "navigate", label: "Work", icon: "◆", hint: "g k", href: "/#work" },
+  { group: "navigate", label: "Stack", icon: "≡", hint: "g s", href: "/#stack" },
+  { group: "navigate", label: "Contact", icon: "@", hint: "g c", href: "/#contact" },
+  ...posts.map((p) => ({ group: "posts", label: p.title, icon: "¶", href: p.href, keywords: p.keywords })),
+  { group: "actions", label: "Toggle light / dark theme", icon: "◐", hint: "t", action: "theme", keywords: "dark light mode" },
+  { group: "actions", label: "Copy email address", icon: "⧉", action: "email", keywords: "contact mail" },
+  { group: "actions", label: "Open GitHub", icon: "↗", href: siteConfig.social.github, external: true },
+  { group: "actions", label: "Open LinkedIn", icon: "↗", href: siteConfig.social.linkedin, external: true },
+  { group: "actions", label: "RSS feed", icon: "◉", href: "/rss.xml" },
+];
+---
+
+<div class="palette" role="dialog" aria-modal="true" aria-label="Command palette" data-email={siteConfig.email}>
+  <div class="palette-box">
+    <div class="palette-input">
+      <span class="prompt" aria-hidden="true">❯</span>
+      <input type="text" placeholder="Type a command or search posts…" aria-label="Search commands" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="palette-list" />
+      <kbd>esc</kbd>
+    </div>
+    <ul class="palette-list" id="palette-list" role="listbox"></ul>
+    <div class="palette-foot">
+      <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+      <span><kbd>↵</kbd> open</span>
+      <span><kbd>esc</kbd> close</span>
+    </div>
+  </div>
+  <script type="application/json" data-palette-items set:html={JSON.stringify(items)} />
+</div>
+
+<script>
+  type Item = { group: string; label: string; icon: string; hint?: string; href?: string; action?: string; keywords?: string; external?: boolean };
+
+  const root = document.querySelector<HTMLElement>(".palette")!;
+  const input = root.querySelector<HTMLInputElement>("input")!;
+  const list = root.querySelector<HTMLUListElement>(".palette-list")!;
+  const items: Item[] = JSON.parse(root.querySelector("[data-palette-items]")!.textContent || "[]");
+  let filtered: Item[] = items;
+  let active = 0;
+  let lastFocus: Element | null = null;
+
+  const score = (it: Item, q: string) => {
+    if (!q) return 1;
+    const hay = `${it.label} ${it.keywords || ""} ${it.group}`.toLowerCase();
+    if (hay.startsWith(q)) return 3;
+    if (hay.includes(q)) return 2;
+    // fuzzy: all chars in order
+    let i = 0;
+    for (const ch of hay) if (ch === q[i]) i++;
+    return i === q.length ? 1 : 0;
+  };
+
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+
+  function render() {
+    const q = input.value.trim().toLowerCase();
+    filtered = items
+      .map((it) => ({ it, s: score(it, q) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => (q ? b.s - a.s : 0))
+      .map((x) => x.it);
+    if (active >= filtered.length) active = Math.max(0, filtered.length - 1);
+    if (!filtered.length) {
+      list.innerHTML = `<li class="palette-empty">no matches for “${esc(input.value)}” — try “kubernetes”</li>`;
+      return;
+    }
+    let html = "";
+    let lastGroup = "";
+    filtered.forEach((it, i) => {
+      if (!q && it.group !== lastGroup) {
+        html += `<li class="group" role="presentation">// ${it.group}</li>`;
+        lastGroup = it.group;
+      }
+      html += `<li class="item${i === active ? " active" : ""}" role="option" aria-selected="${i === active}" data-i="${i}">
+        <span class="ico">${esc(it.icon)}</span><span class="label">${esc(it.label)}</span>${it.hint ? `<span class="hint">${esc(it.hint)}</span>` : ""}
+      </li>`;
+    });
+    list.innerHTML = html;
+    list.querySelector(".item.active")?.scrollIntoView({ block: "nearest" });
+  }
+
+  function open() {
+    lastFocus = document.activeElement;
+    root.classList.add("open");
+    input.value = "";
+    active = 0;
+    render();
+    requestAnimationFrame(() => input.focus());
+  }
+  function close() {
+    root.classList.remove("open");
+    (lastFocus as HTMLElement | null)?.focus?.();
+  }
+  function run(it?: Item) {
+    if (!it) return;
+    close();
+    if (it.action === "theme") (window as any).__toggleTheme();
+    else if (it.action === "email") {
+      const email = root.dataset.email || "";
+      navigator.clipboard?.writeText(email).then(
+        () => (window as any).__toast(`copied → ${email}`),
+        () => (location.href = `mailto:${email}`)
+      );
+    } else if (it.href) {
+      if (it.external) window.open(it.href, "_blank", "noopener");
+      else location.href = it.href;
+    }
+  }
+
+  (window as any).__openPalette = open;
+  document.querySelectorAll("[data-palette-open]").forEach((b) => b.addEventListener("click", open));
+
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      root.classList.contains("open") ? close() : open();
+    }
+  });
+  root.addEventListener("click", (e) => {
+    if (e.target === root) close();
+    const li = (e.target as HTMLElement).closest<HTMLElement>(".item");
+    if (li) run(filtered[Number(li.dataset.i)]);
+  });
+  list.addEventListener("mousemove", (e) => {
+    const li = (e.target as HTMLElement).closest<HTMLElement>(".item");
+    if (li && Number(li.dataset.i) !== active) { active = Number(li.dataset.i); render(); }
+  });
+  input.addEventListener("input", () => { active = 0; render(); });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); active = (active + 1) % Math.max(1, filtered.length); render(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); active = (active - 1 + filtered.length) % Math.max(1, filtered.length); render(); }
+    else if (e.key === "Enter") { e.preventDefault(); run(filtered[active]); }
+    else if (e.key === "Escape") { e.preventDefault(); close(); }
+    else if (e.key === "Tab") { e.preventDefault(); }
+  });
+</script>

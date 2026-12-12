@@ -1,0 +1,16 @@
+---
+import { siteConfig } from "../site.config";
+const path = Astro.url.pathname.replace(/\/$/, "") || "";
+---
+
+<div class="statusbar" aria-label="Status bar">
+  <span class="mode">[MODE: <b>SYS.READY</b>]</span>
+  <span class="route hide-sm">~{path || "/"}</span>
+  <span class="spacer"></span>
+  <span class="progress hide-sm" aria-hidden="true">
+    <span data-scroll-pct>  0%</span>
+    <span class="track"><span class="fill" data-scroll-fill></span></span>
+  </span>
+  <span title={`Local time in ${siteConfig.location}`}>BKK <span data-clock={siteConfig.timezone}>--:--:--</span></span>
+  <button type="button" class="hide-sm" data-palette-open>⌘K menu</button>
+</div>

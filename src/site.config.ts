@@ -4,9 +4,12 @@ export const siteConfig = {
     "Team lead with expertise in backend engineering, DevOps, and cloud infrastructure. Notes on APIs, infrastructure, and the boring middle of shipping software.",
   author: "Hein Lin Aung",
   authorInitial: "H",
+  handle: "heinlinaung",
   role: "Backend Team Lead · DevOps · Cloud Infrastructure",
   bio: "Experienced team lead specializing in scalable backend systems, CI/CD, and cloud infrastructure. [ Certified - AWS SAA, CKAD, Terraform ]",
   location: "Bangkok, Thailand",
+  timezone: "Asia/Bangkok",
+  now: "Leading backend @ Amdon",
   quote: "Seize the day.",
   email: "heinlinaung.dev@gmail.com",
   social: {
@@ -24,26 +27,67 @@ export const siteConfig = {
     strict: "0",
     reactionsEnabled: "1",
     inputPosition: "top",
-    theme: "noborder_dark",
+    themeLight: "light",
+    themeDark: "noborder_dark",
     lang: "en",
   },
-  stack: [
-    "Node.js",
-    "NestJS",
-    "TypeScript",
-    "MongoDB",
-    "DynamoDB",
-    "Python",
-    "PostgreSQL",
-    "Redis",
-    "AWS",
-    "Terraform",
-    "Docker",
-    "Kubernetes",
-    "Helm",
-    "Azure DevOps",
-    "ArgoCD/FluxCD",
+  certs: ["AWS Solutions Architect – Associate", "CKAD", "Terraform"],
+  work: [
+    {
+      name: "LearningFlow.ai",
+      href: "https://www.learningflow.ai/",
+      when: "2024 — now",
+      role: "Backend & architecture",
+      blurb:
+        "The next-generation platform for building, delivering, and managing truly interactive, AI-powered learning experiences — no coding required.",
+    },
+    {
+      name: "STEMWerkz",
+      href: "https://www.stemwerkz.org/",
+      when: "2022 — 2024",
+      role: "Backend & architecture",
+      blurb: "Inquiry-based learning portal for young learners.",
+    },
+    {
+      name: "ClassWerkz",
+      href: "https://www.classwerkz.com/",
+      when: "2021 — 2022",
+      role: "Backend",
+      blurb:
+        "Class management software: attendance, scheduling, parent comms.",
+    },
+    {
+      name: "Aloha / beescm",
+      href: "https://beescm.com/",
+      when: "2020 — 2021",
+      role: "Full stack",
+      blurb: "Hotel procurement web app for a chain in Asia.",
+    },
+  ],
+  stackGroups: [
+    {
+      name: "Languages & runtimes",
+      key: "lang",
+      items: ["Node.js", "NestJS", "TypeScript", "Python"],
+    },
+    {
+      name: "Data",
+      key: "data",
+      items: ["MongoDB", "DynamoDB", "PostgreSQL", "Redis"],
+    },
+    {
+      name: "Cloud & IaC",
+      key: "cloud",
+      items: ["AWS", "Terraform", "Azure DevOps"],
+    },
+    {
+      name: "Containers & delivery",
+      key: "ship",
+      items: ["Docker", "Kubernetes", "Helm", "ArgoCD/FluxCD"],
+    },
   ],
 };
+
+export const stack = siteConfig.stackGroups.flatMap((g) => g.items);
 
 export type SiteConfig = typeof siteConfig;

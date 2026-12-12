@@ -1,6 +1,7 @@
 ---
 import Page from "../../layouts/Page.astro";
 import { getCollection } from "astro:content";
+import { readingTime } from "../../utils/reading";
 
 const posts = (await getCollection("blog", ({ data }) => !data.draft)).sort(
   (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
@@ -14,10 +15,12 @@ for (const post of posts) {
 }
 const years = Array.from(byYear.keys()).sort((a, b) => b - a);
 
-const dayMonth = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "2-digit",
-});
+const tagCounts = new Map<string, number>();
+posts.forEach((p) => p.data.tags.forEach((t) => tagCounts.set(t, (tagCounts.get(t) || 0) + 1)));
+const tags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+
+const dayMonth = new Intl.DateTimeFormat("en-US", { month: "short", day: "2-digit" });
+let n = posts.length + 1;
 ---
 
 <Page
@@ -25,33 +28,110 @@ const dayMonth = new Intl.DateTimeFormat("en-US", {
   title="Writing"
   description="Notes from the backend by Hein Lin Aung. Mostly APIs, infra, and the boring middle of shipping software."
 >
-  <p class="greeting">Writing</p>
-  <h1 class="page">Notes from the backend.</h1>
-  <p class="lead-soft">
-    Mostly APIs, infra, and the boring middle of shipping software. Sometimes
-    leadership.
-  </p>
+  <div class="wrap">
+    <header class="page-head">
+      <p class="meta-line">~/writing · {posts.length} posts</p>
+      <h1 data-reveal>Notes from<br />the backend.</h1>
+      <p data-reveal style="--d: 80ms">Mostly APIs, infra, and the boring middle of shipping software. Sometimes leadership.</p>
+    </header>
 
-  {years.length === 0 && (
-    <p style="color: var(--muted)">No posts yet — the first one is on its way.</p>
-  )}
-
-  {years.map((year) => (
-    <>
-      <h3 class="year-head">{year}</h3>
-      <div class="card-list">
-        {byYear.get(year)!.map((post) => (
-          <a class="card" href={`/blog/${post.slug}/`}>
-            <div>
-              <p class="title">{post.data.title}</p>
-              <p class="excerpt">{post.data.description}</p>
-            </div>
-            <time datetime={post.data.pubDate.toISOString()}>
-              {dayMonth.format(post.data.pubDate)}
-            </time>
-          </a>
+    <div class="filters">
+      <label class="search">
+        <span class="prompt" aria-hidden="true">grep</span>
+        <input type="search" placeholder="search titles, descriptions, tags…" aria-label="Search posts" data-search spellcheck="false" />
+        <span class="count" data-count>{posts.length} / {posts.length}</span>
+        <kbd aria-hidden="true">/</kbd>
+      </label>
+      <div class="tag-filter" role="group" aria-label="Filter by tag">
+        <button type="button" data-tag="" aria-pressed="true">all<sup>{posts.length}</sup></button>
+        {tags.map(([t, c]) => (
+          <button type="button" data-tag={t} aria-pressed="false">{t}<sup>{c}</sup></button>
         ))}
       </div>
-    </>
-  ))}
+    </div>
+
+    {years.map((year) => (
+      <section class="year-group" data-year>
+        <h2>{year}</h2>
+        <div class="post-rows">
+          {byYear.get(year)!.map((post) => {
+            n--;
+            return (
+              <a
+                class="post-row"
+                href={`/blog/${post.slug}/`}
+                data-post
+                data-tags={post.data.tags.join(",")}
+                data-text={`${post.data.title} ${post.data.description} ${post.data.tags.join(" ")}`.toLowerCase()}
+              >
+                <span class="n">{String(n).padStart(2, "0")}</span>
+                <span>
+                  <span class="t" data-title>{post.data.title}</span>
+                  <span class="d">{post.data.description}</span>
+                  <span class="tags">
+                    {post.data.tags.slice(0, 4).map((t) => <span class="tag">{t}</span>)}
+                  </span>
+                </span>
+                <time datetime={post.data.pubDate.toISOString()}>
+                  {dayMonth.format(post.data.pubDate)} · {readingTime(post.body)}
+                </time>
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    ))}
+
+    <p class="empty" data-empty hidden>
+      grep: no posts match. <button type="button" class="link-arrow" style="background:none;border:0;cursor:pointer;padding:0" data-reset>reset filters →</button>
+    </p>
+    <div style="height: 64px"></div>
+  </div>
 </Page>
+
+<script>
+  const search = document.querySelector<HTMLInputElement>("[data-search]")!;
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-post]")];
+  const groups = [...document.querySelectorAll<HTMLElement>("[data-year]")];
+  const btns = [...document.querySelectorAll<HTMLButtonElement>("[data-tag]")];
+  const count = document.querySelector<HTMLElement>("[data-count]")!;
+  const empty = document.querySelector<HTMLElement>("[data-empty]")!;
+  const titles = new Map(rows.map((r) => [r, r.querySelector<HTMLElement>("[data-title]")!.textContent || ""]));
+  let tag = new URLSearchParams(location.search).get("tag") || "";
+
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+
+  function apply() {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    rows.forEach((r) => {
+      const okTag = !tag || (r.dataset.tags || "").split(",").includes(tag);
+      const okQ = !q || (r.dataset.text || "").includes(q);
+      r.hidden = !(okTag && okQ);
+      if (!r.hidden) shown++;
+      const t = titles.get(r)!;
+      const titleEl = r.querySelector<HTMLElement>("[data-title]")!;
+      if (q && t.toLowerCase().includes(q)) {
+        const i = t.toLowerCase().indexOf(q);
+        titleEl.innerHTML = esc(t.slice(0, i)) + "<mark>" + esc(t.slice(i, i + q.length)) + "</mark>" + esc(t.slice(i + q.length));
+      } else titleEl.textContent = t;
+    });
+    groups.forEach((g) => (g.hidden = !g.querySelector("[data-post]:not([hidden])")));
+    count.textContent = `${shown} / ${rows.length}`;
+    empty.hidden = shown > 0;
+    btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.tag === tag)));
+    const url = new URL(location.href);
+    tag ? url.searchParams.set("tag", tag) : url.searchParams.delete("tag");
+    history.replaceState(null, "", url);
+  }
+
+  btns.forEach((b) => b.addEventListener("click", () => { tag = b.dataset.tag === tag ? "" : b.dataset.tag || ""; apply(); }));
+  search.addEventListener("input", apply);
+  search.addEventListener("keydown", (e) => { if (e.key === "Escape") { search.value = ""; apply(); search.blur(); } });
+  document.querySelector("[data-reset]")?.addEventListener("click", () => { tag = ""; search.value = ""; apply(); });
+  document.addEventListener("keydown", (e) => {
+    const t = e.target as HTMLElement;
+    if (e.key === "/" && !/^(INPUT|TEXTAREA)$/.test(t.tagName)) { e.preventDefault(); search.focus(); }
+  });
+  if (tag) apply();
+</script>

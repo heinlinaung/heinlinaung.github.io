@@ -6,11 +6,11 @@ const configured = giscus.repoId && giscus.categoryId;
 ---
 
 <section class="comments-section" id="comments">
-  <h2 class="section-label">Comments</h2>
+  <p class="meta-line">// comments</p>
 
   {configured ? (
-    <script
-      src="https://giscus.app/client.js"
+    <div
+      class="giscus-mount"
       data-repo={giscus.repo}
       data-repo-id={giscus.repoId}
       data-category={giscus.category}
@@ -18,28 +18,53 @@ const configured = giscus.repoId && giscus.categoryId;
       data-mapping={giscus.mapping}
       data-strict={giscus.strict}
       data-reactions-enabled={giscus.reactionsEnabled}
-      data-emit-metadata="0"
       data-input-position={giscus.inputPosition}
-      data-theme={giscus.theme}
+      data-theme-light={giscus.themeLight}
+      data-theme-dark={giscus.themeDark}
       data-lang={giscus.lang}
-      data-loading="lazy"
-      crossorigin="anonymous"
-      async
-    ></script>
+    ></div>
   ) : (
     <div class="comments-pending">
-      <p>
-        Comments will appear here once Giscus is configured. To enable:
-      </p>
-      <ol>
-        <li>Enable Discussions on this repo's GitHub settings.</li>
-        <li>Install the <a href="https://github.com/apps/giscus" target="_blank" rel="noopener noreferrer">giscus GitHub App</a> on the repo.</li>
-        <li>Visit <a href="https://giscus.app" target="_blank" rel="noopener noreferrer">giscus.app</a>, fill in the repo, copy the <code>repoId</code> and <code>categoryId</code>.</li>
-        <li>Paste those into <code>src/site.config.ts</code> under <code>giscus</code>.</li>
-      </ol>
+      <p>Comments will appear here once Giscus is configured in <code>src/site.config.ts</code>.</p>
     </div>
   )}
 </section>
+
+<script>
+  const mount = document.querySelector<HTMLElement>(".giscus-mount");
+  if (mount) {
+    const d = mount.dataset;
+    const themeFor = (t: string | null) => (t === "dark" ? d.themeDark! : d.themeLight!);
+    const s = document.createElement("script");
+    s.src = "https://giscus.app/client.js";
+    s.async = true;
+    s.crossOrigin = "anonymous";
+    const attrs: Record<string, string | undefined> = {
+      "data-repo": d.repo,
+      "data-repo-id": d.repoId,
+      "data-category": d.category,
+      "data-category-id": d.categoryId,
+      "data-mapping": d.mapping,
+      "data-strict": d.strict,
+      "data-reactions-enabled": d.reactionsEnabled,
+      "data-emit-metadata": "0",
+      "data-input-position": d.inputPosition,
+      "data-theme": themeFor(document.documentElement.getAttribute("data-theme")),
+      "data-lang": d.lang,
+      "data-loading": "lazy",
+    };
+    Object.entries(attrs).forEach(([k, v]) => v && s.setAttribute(k, v));
+    mount.appendChild(s);
+
+    window.addEventListener("themechange", (e) => {
+      const frame = document.querySelector<HTMLIFrameElement>("iframe.giscus-frame");
+      frame?.contentWindow?.postMessage(
+        { giscus: { setConfig: { theme: themeFor((e as CustomEvent).detail) } } },
+        "https://giscus.app"
+      );
+    });
+  }
+</script>
 
 <style>
   .comments-section {
@@ -55,14 +80,7 @@ const configured = giscus.repoId && giscus.categoryId;
     color: var(--muted);
     font-size: 14px;
   }
-  .comments-pending p { margin: 0 0 12px; }
-  .comments-pending ol { margin: 0; padding-left: 20px; }
-  .comments-pending li { margin-bottom: 6px; }
-  .comments-pending a {
-    color: var(--accent);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
+  .comments-pending p { margin: 0; }
   .comments-pending code {
     font-family: var(--font-mono);
     background: var(--panel-2);

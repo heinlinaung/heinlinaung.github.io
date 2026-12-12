@@ -1,0 +1,251 @@
+---
+import { getCollection } from "astro:content";
+import { siteConfig } from "../site.config";
+
+const posts = (await getCollection("blog", ({ data }) => !data.draft))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
+  .map((p) => ({
+    slug: p.slug,
+    title: p.data.title,
+    date: p.data.pubDate.toISOString().slice(0, 10),
+    tags: p.data.tags,
+  }));
+
+const data = {
+  name: siteConfig.author,
+  role: siteConfig.role,
+  location: siteConfig.location,
+  email: siteConfig.email,
+  github: siteConfig.social.github,
+  linkedin: siteConfig.social.linkedin,
+  certs: siteConfig.certs,
+  work: siteConfig.work,
+  stack: siteConfig.stackGroups,
+  posts,
+};
+---
+
+<div class="terminal" data-terminal>
+  <div class="t-bar" aria-hidden="true">
+    <i></i><i></i><i></i>
+    <span class="t-title">hla@bkk: ~</span>
+    <span class="t-hint">try “help”</span>
+  </div>
+  <div class="t-body" aria-live="polite" aria-label="Terminal output"></div>
+  <form class="t-input-row" autocomplete="off">
+    <span class="t-prompt" aria-hidden="true">hla@bkk:<span class="p-path">~</span>$</span>
+    <label class="sr-only" for="t-input">Terminal command</label>
+    <input id="t-input" class="t-input" type="text" spellcheck="false" autocapitalize="off" enterkeyhint="send" />
+  </form>
+  <div class="t-chips">
+    <button type="button" data-cmd="whoami">whoami</button>
+    <button type="button" data-cmd="ls posts">ls posts</button>
+    <button type="button" data-cmd="kubectl get work">kubectl get work</button>
+    <button type="button" data-cmd="cat stack.yaml">cat stack.yaml</button>
+    <button type="button" data-cmd="contact">contact</button>
+  </div>
+  <script type="application/json" data-terminal-data set:html={JSON.stringify(data)} />
+</div>
+
+<script>
+  type Post = { slug: string; title: string; date: string; tags: string[] };
+  type Data = {
+    name: string; role: string; location: string; email: string; github: string; linkedin: string;
+    certs: string[];
+    work: { name: string; href: string; when: string; role: string; blurb: string }[];
+    stack: { name: string; key: string; items: string[] }[];
+    posts: Post[];
+  };
+
+  const el = document.querySelector<HTMLElement>("[data-terminal]");
+  if (el) {
+    const D: Data = JSON.parse(el.querySelector("[data-terminal-data]")!.textContent || "{}");
+    const body = el.querySelector<HTMLElement>(".t-body")!;
+    const form = el.querySelector<HTMLFormElement>("form")!;
+    const input = el.querySelector<HTMLInputElement>(".t-input")!;
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const history: string[] = [];
+    let hIdx = 0;
+    let busy = false;
+
+    const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+    const pad = (s: string, n: number) => (s.length >= n ? s.slice(0, n - 1) + "…" : s + " ".repeat(n - s.length));
+
+    function line(html: string, cls = "") {
+      const p = document.createElement("p");
+      p.className = "t-line " + cls;
+      p.innerHTML = html;
+      body.appendChild(p);
+      body.scrollTop = body.scrollHeight;
+    }
+    const prompt = (cmd: string) =>
+      line(`<span class="t-prompt">hla@bkk:<span class="p-path">~</span>$</span> ${esc(cmd)}`);
+
+    const findPost = (arg: string) => {
+      const n = Number(arg);
+      if (Number.isInteger(n) && n >= 1 && n <= D.posts.length) return D.posts[n - 1];
+      const q = arg.toLowerCase();
+      return D.posts.find((p) => p.slug === q) || D.posts.find((p) => p.slug.includes(q) || p.title.toLowerCase().includes(q));
+    };
+
+    const commands: Record<string, { desc: string; run: (args: string[]) => void | Promise<void> }> = {
+      help: {
+        desc: "list commands",
+        run: () => {
+          Object.entries(commands).forEach(([k, v]) => {
+            if (!v.desc.startsWith("_")) line(`  <span class="k">${pad(k, 18)}</span><span class="muted">${esc(v.desc)}</span>`);
+          });
+          line("  tab completes · ↑/↓ history · ⌘K opens the menu", "muted");
+        },
+      },
+      whoami: {
+        desc: "who is this",
+        run: () => {
+          line(`<span class="k">${esc(D.name)}</span>`);
+          line(esc(D.role), "muted");
+          line(`📍 ${esc(D.location)}`);
+          line(`certs: ${D.certs.map(esc).join(" · ")}`, "muted");
+        },
+      },
+      ls: {
+        desc: "ls posts — list writing",
+        run: () => {
+          D.posts.forEach((p, i) =>
+            line(`<span class="muted">${String(i + 1).padStart(2, "0")}</span>  <span class="c">${p.date}</span>  <a href="/blog/${p.slug}/">${esc(p.title)}</a>`)
+          );
+          line(`${D.posts.length} posts · “open 1” to read the latest`, "muted");
+        },
+      },
+      open: {
+        desc: "open <n|slug> — read a post",
+        run: (args) => {
+          if (!args[0]) return line("usage: open <number|slug>   (see “ls”)", "err");
+          const p = findPost(args.join(" "));
+          if (!p) return line(`open: no post matching “${esc(args.join(" "))}”`, "err");
+          line(`opening ${esc(p.title)}…`, "ok");
+          setTimeout(() => (location.href = `/blog/${p.slug}/`), reduce ? 0 : 450);
+        },
+      },
+      grep: {
+        desc: "grep <word> — search posts",
+        run: (args) => {
+          const q = args.join(" ").toLowerCase();
+          if (!q) return line("usage: grep <word>", "err");
+          const hits = D.posts.filter((p) => (p.title + " " + p.tags.join(" ")).toLowerCase().includes(q));
+          if (!hits.length) return line(`no matches for “${esc(q)}”`, "muted");
+          hits.forEach((p) => line(`<a href="/blog/${p.slug}/">${esc(p.title)}</a> <span class="muted">[${p.tags.map(esc).join(", ")}]</span>`));
+        },
+      },
+      kubectl: {
+        desc: "kubectl get work",
+        run: (args) => {
+          if (args.join(" ") !== "get work" && args.join(" ") !== "get pods") {
+            return line(`error: the server doesn't have a resource type “${esc(args.slice(1).join(" ") || "?")}” — try “kubectl get work”`, "err");
+          }
+          line(`<span class="muted">${pad("NAME", 18)}${pad("ROLE", 26)}${pad("AGE", 14)}STATUS</span>`);
+          D.work.forEach((w, i) =>
+            line(`<a href="${w.href}" target="_blank" rel="noopener">${esc(pad(w.name, 18))}</a>${esc(pad(w.role, 26))}${esc(pad(w.when, 14))}${i === 0 ? '<span class="ok">Running</span>' : '<span class="muted">Completed</span>'}`)
+          );
+        },
+      },
+      cat: {
+        desc: "cat stack.yaml",
+        run: (args) => {
+          const f = args[0] || "";
+          if (!/^stack(\.ya?ml)?$/.test(f)) return line(`cat: ${esc(f || "?")}: No such file — try “cat stack.yaml”`, "err");
+          line(`<span class="muted"># stack.yaml</span>`);
+          D.stack.forEach((g) => {
+            line(`<span class="k">${g.key}</span>:`);
+            line(`  - ${g.items.map(esc).join("\n  - ")}`);
+          });
+        },
+      },
+      contact: {
+        desc: "ways to reach me",
+        run: () => {
+          line(`email     <a href="mailto:${D.email}">${esc(D.email)}</a>`);
+          line(`github    <a href="${D.github}" target="_blank" rel="noopener">${esc(D.github.replace("https://", ""))}</a>`);
+          line(`linkedin  <a href="${D.linkedin}" target="_blank" rel="noopener">${esc(D.linkedin.replace("https://www.", ""))}</a>`);
+        },
+      },
+      theme: { desc: "toggle light / dark", run: () => { (window as any).__toggleTheme(); line("theme switched", "ok"); } },
+      clear: { desc: "clear the screen", run: () => { body.innerHTML = ""; } },
+      sudo: { desc: "_", run: () => line("nice try. this incident will be reported. 🚨", "err") },
+      "rm": { desc: "_", run: () => line("rm: refusing to remove production on a Friday", "err") },
+      exit: { desc: "_", run: () => line("there is no escape. (try ⌘K)", "muted") },
+      date: { desc: "_", run: () => line(new Date().toString()) },
+      echo: { desc: "_", run: (a) => line(esc(a.join(" "))) },
+      pwd: { desc: "_", run: () => line(location.pathname) },
+    };
+
+    async function exec(raw: string) {
+      const cmd = raw.trim();
+      prompt(cmd);
+      if (!cmd) return;
+      history.push(cmd);
+      hIdx = history.length;
+      const [name, ...args] = cmd.split(/\s+/);
+      const c = commands[name.toLowerCase()];
+      if (c) await c.run(args);
+      else line(`command not found: ${esc(name)} — type “help”`, "err");
+    }
+
+    async function typeAndRun(cmd: string) {
+      if (busy) return;
+      busy = true;
+      if (reduce) { await exec(cmd); busy = false; return; }
+      input.value = "";
+      for (const ch of cmd) {
+        input.value += ch;
+        await new Promise((r) => setTimeout(r, 38 + Math.random() * 40));
+      }
+      await new Promise((r) => setTimeout(r, 160));
+      input.value = "";
+      await exec(cmd);
+      busy = false;
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      if (busy) return;
+      const v = input.value;
+      input.value = "";
+      exec(v);
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (hIdx > 0) input.value = history[--hIdx];
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        hIdx = Math.min(history.length, hIdx + 1);
+        input.value = history[hIdx] || "";
+      } else if (e.key === "Tab") {
+        const v = input.value;
+        if (!v) return;
+        e.preventDefault();
+        const pool = [...Object.keys(commands).filter((k) => !commands[k].desc.startsWith("_")),
+          "ls posts", "kubectl get work", "cat stack.yaml", ...D.posts.map((p) => `open ${p.slug}`)];
+        const m = pool.filter((k) => k.startsWith(v));
+        if (m.length === 1) input.value = m[0];
+        else if (m.length > 1) { prompt(v); line(m.join("   "), "muted"); }
+      } else if (e.key === "l" && e.ctrlKey) {
+        e.preventDefault();
+        body.innerHTML = "";
+      }
+    });
+
+    body.addEventListener("click", () => {
+      if (!getSelection()?.toString()) input.focus({ preventScroll: true });
+    });
+    el.querySelectorAll<HTMLButtonElement>("[data-cmd]").forEach((b) =>
+      b.addEventListener("click", () => typeAndRun(b.dataset.cmd!))
+    );
+
+    // boot sequence
+    line("Last login: " + new Date().toDateString() + " on ttys001", "muted");
+    line("type <span class=\"k\">help</span> to look around, or click a command below.", "muted");
+    setTimeout(() => typeAndRun("whoami"), reduce ? 0 : 700);
+  }
+</script>

@@ -1,0 +1,42 @@
+---
+import { siteConfig } from "../site.config";
+
+interface Props {
+  current?: "home" | "writing" | "work" | "stack";
+}
+
+const { current } = Astro.props;
+const links = [
+  { href: "/", label: "home", key: "home" },
+  { href: "/blog/", label: "writing", key: "writing" },
+  { href: "/#work", label: "work", key: "work" },
+  { href: "/#stack", label: "stack", key: "stack" },
+];
+---
+
+<header class="site-header">
+  <div class="wrap">
+    <a href="/" class="brand" aria-label={`${siteConfig.title} — home`}>
+      <span class="brand-mark" aria-hidden="true">{siteConfig.authorInitial}</span>
+      <span>{siteConfig.handle}<span class="cursor" aria-hidden="true"></span></span>
+    </a>
+
+    <nav class="nav" aria-label="Primary">
+      {links.map((l, i) => (
+        <a href={l.href} aria-current={current === l.key ? "page" : undefined}>
+          <span class="idx">0{i + 1}</span>{l.label}
+        </a>
+      ))}
+    </nav>
+
+    <div class="header-actions">
+      <button class="kbd-btn" type="button" data-palette-open aria-label="Open command palette">
+        <span class="label">jump to</span><span class="label-sm">menu</span><kbd>⌘K</kbd>
+      </button>
+      <button class="icon-btn theme-toggle" type="button" data-theme-toggle aria-label="Toggle dark mode" title="Toggle theme (t)">
+        <svg class="moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        <svg class="sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+    </div>
+  </div>
+</header>

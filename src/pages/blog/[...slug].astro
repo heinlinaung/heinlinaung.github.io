@@ -3,31 +3,33 @@ import { getCollection, type CollectionEntry } from "astro:content";
 import Page from "../../layouts/Page.astro";
 import ShareButtons from "../../components/ShareButtons.astro";
 import Comments from "../../components/Comments.astro";
+import { readingTime } from "../../utils/reading";
 
 export async function getStaticPaths() {
-  const posts = await getCollection("blog", ({ data }) => !data.draft);
-  return posts.map((post) => ({
+  const posts = (await getCollection("blog", ({ data }) => !data.draft)).sort(
+    (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
+  );
+  return posts.map((post, i) => ({
     params: { slug: post.slug },
-    props: { post },
+    props: { post, newer: posts[i - 1], older: posts[i + 1] },
   }));
 }
 
 interface Props {
   post: CollectionEntry<"blog">;
+  newer?: CollectionEntry<"blog">;
+  older?: CollectionEntry<"blog">;
 }
 
-const { post } = Astro.props;
-const { Content, remarkPluginFrontmatter } = await post.render();
+const { post, newer, older } = Astro.props;
+const { Content, headings } = await post.render();
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 
 const fullDate = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "short",
   day: "numeric",
 }).format(post.data.pubDate);
-
-const readingMinutes = remarkPluginFrontmatter?.minutesRead as
-  | string
-  | undefined;
 
 const postUrl = new URL(`/blog/${post.slug}/`, Astro.site).toString();
 ---
@@ -40,36 +42,91 @@ const postUrl = new URL(`/blog/${post.slug}/`, Astro.site).toString();
   publishedTime={post.data.pubDate.toISOString()}
   tags={post.data.tags}
 >
-  <article>
-    <header>
-      <p class="crumbs">
-        <a href="/">Home</a>
-        <span class="sep">/</span>
-        <a href="/blog/">Writing</a>
-        <span class="sep">/</span>
-        <span>{post.slug}</span>
-      </p>
-      <h1>{post.data.title}</h1>
-      <p class="meta">
-        <span>{fullDate}</span>
-        {readingMinutes && <><span>·</span><span>{readingMinutes}</span></>}
-        {post.data.tags.map((tag) => (
-          <span class="pill">{tag}</span>
-        ))}
-      </p>
-    </header>
+  <div class="read-progress" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="article-layout">
+      <article>
+        <header class="article-head">
+          <p class="crumbs">
+            <a href="/">~</a><span>/</span><a href="/blog/">writing</a><span>/</span><span class="cur">{post.slug}</span>
+          </p>
+          <h1>{post.data.title}</h1>
+          <p class="desc">{post.data.description}</p>
+          <p class="meta">
+            <time datetime={post.data.pubDate.toISOString()}>{fullDate}</time>
+            <span>·</span>
+            <span>{readingTime(post.body)} read</span>
+            <span class="tags">
+              {post.data.tags.map((tag) => <a class="tag" href={`/blog/?tag=${encodeURIComponent(tag)}`} style="text-decoration:none">{tag}</a>)}
+            </span>
+          </p>
+        </header>
 
-    <div class="prose">
-      <Content />
+        <div class="prose" data-prose>
+          <Content />
+        </div>
+
+        <div class="post-end-wrap">
+          <ShareButtons title={post.data.title} url={postUrl} />
+
+          {(newer || older) && (
+            <nav class="post-nav" aria-label="More posts">
+              {older && (
+                <a href={`/blog/${older.slug}/`}>
+                  <span>← older</span><strong>{older.data.title}</strong>
+                </a>
+              )}
+              {newer && (
+                <a class="next" href={`/blog/${newer.slug}/`}>
+                  <span>newer →</span><strong>{newer.data.title}</strong>
+                </a>
+              )}
+            </nav>
+          )}
+
+          <Comments />
+        </div>
+      </article>
+
+      {toc.length > 1 && (
+        <aside class="toc" aria-label="On this page">
+          <p>// on this page</p>
+          <ol>
+            {toc.map((h) => (
+              <li class={`d${h.depth}`}><a href={`#${h.slug}`} data-toc={h.slug}>{h.text}</a></li>
+            ))}
+          </ol>
+        </aside>
+      )}
     </div>
-
-    <ShareButtons title={post.data.title} url={postUrl} />
-
-    <Comments />
-
-    <div class="post-end">
-      <a href="/blog/">← All writing</a>
-      <a href="/">Home →</a>
-    </div>
-  </article>
+  </div>
 </Page>
+
+<script>
+  // Heading anchors
+  document.querySelectorAll<HTMLElement>("[data-prose] h2[id], [data-prose] h3[id]").forEach((h) => {
+    const a = document.createElement("a");
+    a.href = `#${h.id}`;
+    a.className = "anchor";
+    a.textContent = "#";
+    a.setAttribute("aria-label", "Link to this section");
+    h.appendChild(a);
+  });
+
+  // TOC active state
+  const links = new Map(
+    [...document.querySelectorAll<HTMLAnchorElement>("[data-toc]")].map((a) => [a.dataset.toc!, a])
+  );
+  if (links.size) {
+    const heads = [...links.keys()].map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
+    const setActive = () => {
+      const y = 140;
+      let cur = heads[0];
+      for (const h of heads) if (h.getBoundingClientRect().top - y <= 0) cur = h;
+      links.forEach((a) => a.classList.remove("active"));
+      if (cur) links.get(cur.id)?.classList.add("active");
+    };
+    addEventListener("scroll", setActive, { passive: true });
+    setActive();
+  }
+</script>

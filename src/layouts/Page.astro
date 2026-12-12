@@ -1,6 +1,7 @@
 ---
 import Base from "./Base.astro";
-import Sidebar from "../components/Sidebar.astro";
+import Header from "../components/Header.astro";
+import StatusBar from "../components/StatusBar.astro";
 import { siteConfig } from "../site.config";
 
 interface Props {
@@ -17,14 +18,20 @@ const year = new Date().getFullYear();
 ---
 
 <Base {...props}>
-  <div class="layout">
-    <Sidebar current={props.current} />
-    <main>
-      <slot />
-      <footer class="site">
-        <span>© {year} {siteConfig.author}</span>
-        <span>{siteConfig.quote}</span>
-      </footer>
-    </main>
-  </div>
+  <a class="sr-only" href="#main">Skip to content</a>
+  <Header current={props.current} />
+  <main id="main">
+    <slot />
+  </main>
+  <footer class="site">
+    <div class="wrap">
+      <span>© {year} {siteConfig.author} — {siteConfig.quote}</span>
+      <span class="links">
+        <a href={siteConfig.social.github} target="_blank" rel="noopener noreferrer">github</a>
+        <a href={siteConfig.social.linkedin} target="_blank" rel="noopener noreferrer">linkedin</a>
+        <a href="/rss.xml">rss</a>
+      </span>
+    </div>
+  </footer>
+  <StatusBar />
 </Base>
